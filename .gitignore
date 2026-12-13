@@ -1,0 +1,15 @@
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Загруженные пользователем файлы и реестр не коммитим
+uploads/*
+!uploads/.gitkeep
+
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

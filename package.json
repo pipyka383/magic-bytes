@@ -1,0 +1,22 @@
+{
+  "name": "node-media-pipeline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Safe image upload: multer, magic bytes, sharp",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "multer": "^2.0.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4"
+  }
+}

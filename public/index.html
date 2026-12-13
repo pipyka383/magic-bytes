@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Загрузка изображений</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; }
+    form { display: grid; gap: 12px; max-width: 420px; margin-bottom: 16px; }
+    label { display: grid; gap: 4px; }
+    .status { display: none; padding: 8px 10px; margin-bottom: 16px; white-space: pre-wrap; }
+    .status.show { display: block; }
+    .status.error { background: #fde2e2; color: #8a1c1c; }
+    .status.success { background: #e0f5e6; color: #1b5e32; }
+    .gallery { display: flex; flex-wrap: wrap; gap: 16px; }
+    .item { border: 1px solid #ccc; border-radius: 6px; padding: 8px; width: 240px; font-size: 14px; }
+    .item img { width: 100%; height: auto; display: block; margin-bottom: 8px; }
+    .item p { margin: 4px 0; }
+    .row { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Безопасная загрузка изображений</h1>
+
+  <form id="upload-form">
+    <label>
+      Изображение (JPEG, PNG, WebP, до 5 МБ)
+      <input type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp" required />
+    </label>
+
+    <label>
+      Текст водяного знака (до 30 символов)
+      <input type="text" name="watermark" maxlength="30" />
+    </label>
+
+    <label>
+      Качество WebP: <output id="quality-value">80</output>
+      <input type="range" id="quality" name="quality" min="30" max="95" value="80" />
+    </label>
+
+    <button type="submit" id="submit-btn">Загрузить</button>
+  </form>
+
+  <div class="status" id="status" role="status"></div>
+  <h2>Галерея</h2>
+  <div class="gallery" id="gallery"></div>
+
+  <script>
+    const form = document.getElementById('upload-form');
+    const fileInput = document.getElementById('image');
+    const qualityInput = document.getElementById('quality');
+    const qualityValue = document.getElementById('quality-value');
+    const statusBox = document.getElementById('status');
+    const submitBtn = document.getElementById('submit-btn');
+    const gallery = document.getElementById('gallery');
+
+    function showStatus(type, text) {
+      statusBox.className = `status show ${type}`;
+      statusBox.textContent = text;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} Б`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} МБ`;
+    }
+
+    qualityInput.addEventListener('input', () => {
+      qualityValue.textContent = qualityInput.value;
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      statusBox.className = 'status';
+
+      const formData = new FormData(form);
+      submitBtn.disabled = true;
+
+      try {
+        // Content-Type не задаём: браузер сам добавит boundary
+        const response = await fetch('/api/images', { method: 'POST', body: formData });
+        const data = await response.json();
+
+        if (!response.ok) {
+          showStatus('error', data.error || `Ошибка ${response.status}`);
+          return;
+        }
+
+        showStatus('success',
+          `Загружено: ${data.format.toUpperCase()}, ` +
+          `${formatBytes(data.sizeOriginal)} → ${formatBytes(data.sizeProcessed)} ` +
+          `(экономия ${data.savedPercent}%)`);
+        form.reset();
+        qualityValue.textContent = '80';
+        await loadGallery();
+      } catch (err) {
+        showStatus('error', 'Не удалось отправить запрос: ' + err.message);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    async function loadGallery() {
+      const response = await fetch('/api/images');
+      const images = await response.json();
+
+      if (images.length === 0) {
+        gallery.textContent = 'Пока нет загруженных изображений.';
+        return;
+      }
+
+      gallery.innerHTML = images.map((item) => `
+        <div class="item" data-id="${escapeHtml(item.id)}">
+          <img src="${escapeHtml(item.thumbUrl)}" alt="Превью" />
+          <p><b>${escapeHtml(item.format.toUpperCase())}</b></p>
+          <p>${formatBytes(item.sizeOriginal)} → ${formatBytes(item.sizeProcessed)} (−${item.savedPercent}%)</p>
+          <p>${item.width}×${item.height} px</p>
+          <div class="row">
+            <a href="${escapeHtml(item.fullUrl)}" target="_blank" rel="noopener">Полная версия</a>
+            <button type="button" class="delete-btn" data-id="${escapeHtml(item.id)}">Удалить</button>
+          </div>
+        </div>
+      `).join('');
+
+      gallery.querySelectorAll('.delete-btn').forEach((button) => {
+        button.addEventListener('click', async () => {
+          const response = await fetch(`/api/images/${encodeURIComponent(button.dataset.id)}`, {
+            method: 'DELETE'
+          });
+          if (!response.ok) {
+            const data = await response.json();
+            showStatus('error', data.error || `Ошибка ${response.status}`);
+            return;
+          }
+          await loadGallery();
+        });
+      });
+    }
+
+    loadGallery();
+  </script>
+</body>
+</html>
